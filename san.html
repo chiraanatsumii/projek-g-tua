@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>jamur lari lari</title>
+<style>
+body{margin:0}
+[hidden]{display:none!important}
+:root{--bg:#fff;--fg:#1f2430;--muted:#5d6577;--line:#111}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171a21;--fg:#eef0f5;--muted:#a3abbd;--line:#000;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171a21;--fg:#eef0f5;--muted:#a3abbd;--line:#000;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px}
+main{max-width:950px;margin:0 auto;display:flex;flex-direction:column;gap:12px;align-items:center}
+canvas{width:100%;aspect-ratio:950/480;border:2px solid var(--line);box-sizing:border-box;image-rendering:pixelated;touch-action:none;cursor:pointer}
+p{margin:0;color:var(--muted);text-align:center}
+button{font:600 16px system-ui,sans-serif;padding:12px 40px;border:2px solid var(--line);background:#d9443a;color:#fff;cursor:pointer;touch-action:manipulation}
+@media (max-width:600px){
+  body{padding-block:12px}
+  canvas{width:calc(100% + max(16px,env(safe-area-inset-left,0px)) + max(16px,env(safe-area-inset-right,0px)));aspect-ratio:600/480;border-width:2px 0}
+}
+#wide,#exit{display:none}
+@media (max-width:600px) and (orientation:portrait){#wide{display:block}}
+/* HP diputar mendatar: game memenuhi tinggi layar */
+@media (orientation:landscape) and (max-height:500px){
+  body{padding-block:4px}
+  canvas{width:min(100%,calc((100vh - 8px) * 950 / 480))}
+}
+body.wide canvas{position:fixed;top:50%;left:50%;width:100vh;width:100dvh;height:100vw;height:100dvw;aspect-ratio:auto;border:0;margin:0;z-index:5;transform:translate(-50%,-50%) rotate(90deg)}
+body.wide{overflow:hidden;touch-action:none}
+body.wide #exit{display:block;position:fixed;z-index:6;top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(100% - 8px);white-space:nowrap;transform-origin:top left;transform:rotate(90deg)}
+button.alt{background:var(--bg);color:var(--fg);padding:10px 18px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+button:focus-visible,canvas:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<canvas id="game" width="950" height="480" tabindex="0" aria-label="Game lari jamur"></canvas>
+<button id="jump" type="button">Lompat kata ilham</button>
+<div class="row">
+<button id="wide" class="alt" type="button">Layar lebar y</button>
+<button id="exit" class="alt" type="button">Tutup</button>
+<button id="pick" class="alt" type="button">Ganti latar pakai foto klo mau</button>
+<button id="clear" class="alt" type="button" hidden>Kembali ke langit biru biru</button>
+<input id="photo" type="file" accept="image/*" hidden>
+</div>
+<p id="note" role="status"></p>
+<p>Tekan tombol merha kata ilham</p>
+</main>
+<script>
+const cv=document.getElementById('game'),c=cv.getContext('2d');
+const H=480,GROUND=412;
+let W=950;
+const narrow=matchMedia('(max-width:600px)');
+function sprite(rows,pal,s,sx=s){
+  const o=document.createElement('canvas');o.width=rows[0].length*sx;o.height=rows.length*s;
+  const g=o.getContext('2d');
+  rows.forEach((r,y)=>[...r].forEach((ch,x)=>{if(pal[ch]){g.fillStyle=pal[ch];g.fillRect(x*sx,y*s,sx,s)}}));
+  return o;
+}
+const PAL={k:'#3b1f1a',r:'#d9443a',d:'#a82f2c',w:'#fff6ee',s:'#f7ddb5',t:'#dcb288',p:'#f0a090',b:'#6b3f2a'};
+const TOP=[
+"........kkkkkkkk........",
+".....kkkrrwwwwrrkkk.....",
+"....krrrrrwwwwrrrrrk....",
+"..kkwwrrrrrwwrrrrwwrkk..",
+"..kwwwwrrrrrrrrrwwwwrk..",
+".kdwwwrrrrrrrrrrrwwwrrk.",
+".kddrrrrrwwwwwwrrrrrrrk.",
+".kddrrkkttttttttkkrrrrk.",
+"..kkkkttttttttttttkkkk..",
+".....kssssssssssssk.....",
+".....kssssskssskssk.....",
+"....ksssssskssskssk.....",
+"..kksssssppsssssppsk....",
+".ksskssssssskkksssskkk..",
+".kkk.kssssssssssssksssk.",
+".....kssssssssssssk.kk..",
+"......ktssssssssk......."];
+const RUN1=TOP.concat(["....kkkkkkkkkkkkkk......","...kbbbk.......kbbbk....","...kkkk.........kkkk...."]);
+const RUN2=TOP.concat([".......kkkkkkkkkk.......",".......kbbbk.kbbbk......",".......kkkk..kkkk......."]);
+const frames=[sprite(RUN1,PAL,6),sprite(RUN2,PAL,6)];
+const TREE=sprite([
+"...kkkk...",
+"..kllggk..",
+".kllggggk.",
+".klgggggk.",
+"..kggggk..",
+".kllggggk.",
+"kllggggggk",
+"klgggggggk",
+"kgggggggek",
+".keeeeeek.",
+"..kkbbkk..",
+"....bb....",
+"....bb...."],{k:'#1f3d24',l:'#5cae45',g:'#3f8a37',e:'#2d6b30',b:'#6b4428'},6);
+ 
+const BPAL={k:'#1d2340',b:'#4f7fd9',l:'#8fb4f2',w:'#ffffff',o:'#f2a33a'};
+const BIRDS=[[
+"......kk......",
+".....kllk.....",
+".....klllk....",
+"..kkkkblllk...",
+".kbbbbbbllbk.k",
+"kowkbbbbbbbbkk",
+"ookkbbbbbbbbbk",
+".kbbwwwwwbbkk.",
+"..kwwwwwwkk...",
+"...kkkkkk....."],[
+"..............",
+"..............",
+"...kkkk.......",
+"..kbbbbkkkk...",
+".kbbbbbbbbbk.k",
+"kowkbbkkkkbbkk",
+"ookkbklllllkbk",
+".kbbwklllllkk.",
+"..kwwwkllkk...",
+"...kkkkkk....."]].map(r=>sprite(r,BPAL,5));
+const BIRD_HIGH=140,BIRD_AT=10;
+let birdSeen,warn,frame=0;
+const width=t=>t.bird?70:t.n*54+6;
+let state,y,vy,trees,score,speed,gap,dist,best=0,last=null,acc=0,overAt=0;
+try{best=+localStorage.getItem('lariJamur')||0}catch(e){}
+function reset(){state='ready';y=0;vy=0;score=0;speed=6;dist=0;gap=0;birdSeen=false;warn=0;trees=[{x:Math.round(W*.66),n:1}]}
+function jump(){
+  if(state==='over'){if(performance.now()-overAt<400)return;reset()}
+  state='run';
+  if(y===0)vy=15.5;
+}
+function step(){
+  if(state!=='run')return;
+  dist+=speed;frame++;if(warn>0)warn--;
+  if(y>0||vy>0){y+=vy;vy-=.75;if(y<=0){y=0;vy=0}}
+  trees.forEach(t=>{
+    t.x-=speed;
+    // burung terbang naik turun
+    if(t.bird)t.alt=t.base+Math.sin(t.x/55)*12;
+  });
+  for(const t of trees)if(!t.passed&&t.x+width(t)<156){t.passed=true;score++;speed=Math.min(W<800?9:12,6+score*.15)}
+  trees=trees.filter(t=>t.x>-140);
+  const end=trees[trees.length-1];
+  if(!end||W-end.x>gap){
+    if(score>=BIRD_AT&&(!birdSeen||(!(end&&end.bird)&&Math.random()<.35))){
+      const alt=BIRD_HIGH;
+      if(!birdSeen){birdSeen=true;warn=180}
+      trees.push({x:W+20,bird:true,alt,base:alt});
+    }else trees.push({x:W+20,n:score>4&&Math.random()<.25?2:1});
+    gap=speed*48+Math.random()*260;
+  }
+  for(const t of trees){
+    const tw=width(t);
+    // kotak tabrakan sedikit lebih kecil dari gambar supaya terasa adil
+    if(t.x+10<150+96&&t.x+tw-10>150+36&&(t.bird?y<t.alt+42&&y+112>t.alt+8:y<64)){
+      state='over';overAt=performance.now();
+      if(score>best){best=score;try{localStorage.setItem('lariJamur',best)}catch(e){}}
+    }
+  }
+}
+function text(s,x,yy,size,align){
+  c.font=`bold ${size}px system-ui,sans-serif`;c.textAlign=align;
+  // garis tepi putih supaya tulisan tetap terbaca di atas foto
+  if(bgImg){c.lineWidth=5;c.lineJoin='round';c.strokeStyle='#fff';c.strokeText(s,x,yy)}
+  c.fillStyle='#111';c.fillText(s,x,yy);
+}
+function draw(){
+  c.imageSmoothingEnabled=false;
+  c.fillStyle='#bae4f4';c.fillRect(0,0,W,H);
+  if(bgImg){
+    // foto mengisi area di atas tanah tanpa gepeng (dipotong di tengah)
+    const k=Math.max(W/bgImg.width,GROUND/bgImg.height),sw=W/k,sh=GROUND/k;
+    c.imageSmoothingEnabled=true;
+    c.drawImage(bgImg,(bgImg.width-sw)/2,(bgImg.height-sh)/2,sw,sh,0,0,W,GROUND);
+    c.imageSmoothingEnabled=false;
+  }
+  c.fillStyle='#7a5c3e';c.fillRect(0,GROUND,W,H-GROUND);
+  c.fillStyle='#3b2618';c.fillRect(0,GROUND,W,7);
+  for(const t of trees){
+    if(t.bird)c.drawImage(BIRDS[Math.floor(frame/7)%2],Math.round(t.x),GROUND-t.alt-50);
+    else for(let i=0;i<t.n;i++)c.drawImage(TREE,Math.round(t.x+i*54),GROUND-TREE.height);
+  }
+  const f=state==='run'&&y===0?Math.floor(dist/45)%2:0;
+  c.drawImage(frames[f],126,GROUND-frames[f].height-Math.round(y));
+  text('Score: '+score,W-28,52,36,'right');
+  text('Terbaik: '+best,W-28,82,20,'right');
+  if(state==='run'&&warn>0)text('Ada burung di atas, jangan lompat!',W/2,130,32,'center');
+  if(state==='ready')text('Ketuk atau tekan Spasi untuk mulai',W/2,190,28,'center');
+  if(state==='over'){text('Game Over',W/2,170,52,'center');text('Ketuk atau tekan Spasi untuk main lagi',W/2,215,24,'center')}
+}
+function loop(now){
+  // langkah tetap 60 fps agar kecepatan sama di semua layar
+  if(last!==null)acc+=Math.min(now-last,100);
+  last=now;
+  while(acc>=1000/60){step();acc-=1000/60}
+  draw();requestAnimationFrame(loop);
+}
+let bgImg=null;
+const photo=document.getElementById('photo'),clearBtn=document.getElementById('clear'),note=document.getElementById('note');
+function useBg(src,save){
+  const img=new Image();
+  img.onload=()=>{
+    // perkecil foto supaya ringan dan muat disimpan di browser
+    const k=Math.min(1,1280/Math.max(img.width,img.height));
+    const o=document.createElement('canvas');o.width=Math.round(img.width*k);o.height=Math.round(img.height*k);
+    o.getContext('2d').drawImage(img,0,0,o.width,o.height);
+    bgImg=o;clearBtn.hidden=false;note.textContent='';
+    if(save)try{localStorage.setItem('lariJamurLatar',o.toDataURL('image/jpeg',.8))}catch(e){note.textContent='Foto terpasang, tapi tidak bisa disimpan untuk kunjungan berikutnya.'}
+  };
+  img.onerror=()=>{note.textContent='Foto tidak bisa dibuka. Coba foto JPG atau PNG.'};
+  img.src=src;
+}
+document.getElementById('pick').addEventListener('click',()=>photo.click());
+photo.addEventListener('change',()=>{
+  const file=photo.files[0];if(!file)return;
+  if(state==='run')reset();
+  const r=new FileReader();r.onload=()=>useBg(r.result,true);r.readAsDataURL(file);
+  photo.value='';
+});
+clearBtn.addEventListener('click',()=>{
+  bgImg=null;clearBtn.hidden=true;note.textContent='';
+  try{localStorage.removeItem('lariJamurLatar')}catch(e){}
+});
+try{const saved=localStorage.getItem('lariJamurLatar');if(saved)useBg(saved,false)}catch(e){}
+addEventListener('keydown',e=>{
+  if(e.target.matches&&e.target.matches('button.alt'))return;if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(!e.repeat)jump()}});
+// seperti game dino: ketuk di mana saja (selain tombol) untuk melompat
+document.addEventListener('pointerdown',e=>{
+  if(e.target.closest('button,input'))return;
+  e.preventDefault();jump();
+});
+const btn=document.getElementById('jump');
+btn.addEventListener('pointerdown',e=>{e.preventDefault();jump()});
+btn.addEventListener('click',e=>{if(e.detail===0)jump()});
+function fit(){
+  if(document.body.classList.contains('wide'))W=Math.round(H*innerHeight/innerWidth);
+  else W=narrow.matches?600:950;
+  cv.width=W;cv.height=H;
+}
+function setWide(on){document.body.classList.toggle('wide',on);fit();reset()}
+document.getElementById('wide').addEventListener('click',()=>setWide(true));
+document.getElementById('exit').addEventListener('click',()=>setWide(false));
+addEventListener('resize',()=>{if(document.body.classList.contains('wide')&&innerWidth>innerHeight)setWide(false)});
+narrow.addEventListener('change',()=>{fit();reset()});
+fit();reset();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+ 
